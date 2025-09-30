@@ -2,23 +2,26 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-
-namespace App\Http\Controllers;
-
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
 use App\Models\User;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
+use App\Services\UserService;
 
 class UserController extends Controller
 {
+    protected $userService;
+
+    public function __construct(UserService $userService)
+    {
+        $this->userService = $userService;
+    }
+
     public function index()
     {
-        $users = User::latest()->paginate(10);
+        $users = $this->userService->listUsers();
         return view('users.index', compact('users'));
     }
+
     public function show(User $user)
     {
         return view('users.show', compact('user'));
@@ -32,13 +35,7 @@ class UserController extends Controller
     public function store(StoreUserRequest $request)
     {
         $data = $request->validated();
-        $data['password'] = Hash::make($data['password']);
-
-        if ($request->hasFile('profile_picture')) {
-            $data['profile_picture'] = $request->file('profile_picture')->store('profiles', 'public');
-        }
-
-        User::create($data);
+        $this->userService->storeUser($data);
 
         return redirect()->route('users.index')->with('success', 'User registered successfully.');
     }
@@ -51,31 +48,14 @@ class UserController extends Controller
     public function update(UpdateUserRequest $request, User $user)
     {
         $data = $request->validated();
-
-        if (!empty($data['password'])) {
-            $data['password'] = Hash::make($data['password']);
-        } else {
-            unset($data['password']);
-        }
-
-        if ($request->hasFile('profile_picture')) {
-            if ($user->profile_picture) {
-                Storage::disk('public')->delete($user->profile_picture);
-            }
-            $data['profile_picture'] = $request->file('profile_picture')->store('profiles', 'public');
-        }
-
-        $user->update($data);
+        $this->userService->updateUser($user, $data);
 
         return redirect()->route('users.index')->with('success', 'User updated successfully.');
     }
 
     public function destroy(User $user)
     {
-        if ($user->profile_picture) {
-            Storage::disk('public')->delete($user->profile_picture);
-        }
-        $user->delete();
+        $this->userService->deleteUser($user);
 
         return redirect()->route('users.index')->with('success', 'User deleted successfully.');
     }
